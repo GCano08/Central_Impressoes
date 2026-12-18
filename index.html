@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMP-D01 Studio — Designer Clean de Etiquetas Térmicas</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Oswald:wght@500;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <!-- JsBarcode para códigos de barras 1D reais -->
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <!-- qrcode-generator para QR Codes 2D reais -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+
+  <style id="dynamic-print-style">
+    @media print {
+      @page {
+        size: 40mm 30mm;
+        margin: 0mm;
+      }
+    }
+  </style>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    html, body {
+      height: 100vh;
+      max-height: 100vh;
+      width: 100vw;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #fafafa;
+      color: #18181b;
+      user-select: none;
+    }
+
+    /* Fundo clean tipo estúdio minimalista */
+    .workspace-bg {
+      background-color: #f4f4f5;
+      background-image: radial-gradient(#d4d4d8 0.85px, transparent 0.85px);
+      background-size: 18px 18px;
+    }
+
+    /* Grade interna sutil */
+    .label-grid {
+      background-image:
+        linear-gradient(to right, rgba(24, 24, 27, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(24, 24, 27, 0.05) 1px, transparent 1px);
+    }
+
+    /* Elementos no canvas */
+    .canvas-el {
+      position: absolute;
+      cursor: move;
+      touch-action: none;
+    }
+
+    .canvas-el.locked {
+      cursor: not-allowed;
+    }
+
+    .canvas-el.selected {
+      outline: 1.5px solid #2563eb;
+      outline-offset: 1px;
+    }
+
+    /* Alças minimalistas */
+    .resize-handle {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      background: #ffffff;
+      border: 1.5px solid #2563eb;
+      border-radius: 2px;
+      z-index: 50;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+    }
+    .handle-nw { top: -4px; left: -4px; cursor: nwse-resize; }
+    .handle-ne { top: -4px; right: -4px; cursor: nesw-resize; }
+    .handle-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+    .handle-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+
+    .rotate-handle {
+      position: absolute;
+      top: -20px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 10px;
+      height: 10px;
+      background: #2563eb;
+      border: 2px solid #ffffff;
+      border-radius: 9999px;
+      cursor: grab;
+      z-index: 50;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .rotate-line {
+      position: absolute;
+      top: -10px;
+      left: 50%;
+      width: 1px;
+      height: 10px;
+      background: #2563eb;
+      transform: translateX(-50%);
+      z-index: 49;
+    }
+
+    /* Inputs numéricos limpos */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 0.45;
+    }
+
+    /* Scrollbar ultrafina */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d4d4d8;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #a1a1aa;
+    }
+
+    /* Impressão térmica real */
+    #print-area-container {
+      display: none;
+    }
+
+    @media print {
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        overflow: visible !important;
+        width: auto !important;
+        height: auto !important;
+        max-height: none !important;
+      }
+
+      #app-shell,
+      .modal-backdrop,
+      #toast-container {
+        display: none !important;
+      }
+
+      #print-area-container {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      .print-page-label {
+        position: relative;
+        background: #ffffff !important;
+        color: #000000 !important;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .print-page-label:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body class="h-[100vh] w-screen flex flex-col overflow-hidden">
+
+  <!-- CONTAINER DE IMPRESSÃO REAL -->
+  <div id="print-area-container"></div>
+
+  <!-- SHELL PRINCIPAL -->
+  <div id="app-shell" class="h-[100vh] w-full flex flex-col overflow-hidden min-h-0">
+
+    <!-- HEADER CLEAN -->
+    <header class="h-14 bg-white border-b border-zinc-200/80 px-4 flex items-center justify-between gap-3 shrink-0 z-30">
+      <!-- Marca -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h10v4H7V7zm0 8h10v4H7v-4zM5 11h14a2 2 0 012 2v3a2 2 0 01-2 2h-2v-3H7v3H5a2 2 0 01-2-2v-3a2 2 0 012-2z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <span class="font-semibold text-zinc-900 text-sm tracking-tight">SMP-D01 Studio</span>
+            <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-100 text-zinc-600 border border-zinc-200/80">203 DPI</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controles Centrais: Tamanho + Etiquetas por Linha -->
+      <div class="flex items-center gap-2">
+        <div class="flex items-center bg-zinc-100/80 rounded-lg p-0.5 border border-zinc-200/80 gap-0.5">
+          <select id="preset-select" title="Tamanho da Folha/Etiqueta" class="bg-transparent text-xs font-medium text-zinc-700 px-2 py-1 rounded-md focus:outline-none cursor-pointer">
+            <option value="40x30">40 × 30 mm (Padrão)</option>
+            <option value="109x33_3col">109 × 33 mm (3× 33×22)</option>
+            <option value="50x30">50 × 30 mm (Produto)</option>
+            <option value="40x20">40 × 20 mm (Preço)</option>
+            <option value="30x15">30 × 15 mm (Mini)</option>
+            <option value="50x80">50 × 80 mm (Envio)</option>
+            <option value="15x30">15 × 30 mm (Vertical)</option>
+            <option value="12x40">12 × 40 mm (Cabos)</option>
+            <option value="custom">Personalizado</option>
+          </select>
+
+          <div class="hidden sm:flex items-center gap-1 pl-2 pr-1 border-l border-zinc-200">
+            <input id="input-label-w" type="number" min="8" max="200" step="1" value="40" title="Largura total (mm)" class="w-11 bg-white border border-zinc-200 rounded px-1 py-0.5 text-xs font-medium text-center text-zinc-800 focus:outline-none focus:border-zinc-400" />
+            <span class="text-[11px] text-zinc-400">×</span>
+            <input id="input-label-h" type="number" min="8" max="200" step="1" value="30" title="Altura total (mm)" class="w-11 bg-white border border-zinc-200 rounded px-1 py-0.5 text-xs font-medium text-center text-zinc-800 focus:outline-none focus:border-zinc-400" />
+            <span class="text-[10px] text-zinc-500">mm</span>
+          </div>
+
+          <!-- Seletor de Etiquetas por Linha -->
+          <div class="flex items-center gap-1 pl-2 pr-1 border-l border-zinc-200" title="Número de etiquetas por linha">
+            <span class="hidden md:inline text-[10px] font-medium text-zinc-500">Col:</span>
+            <select id="select-cols-per-row" class="bg-white border border-zinc-200 rounded px-1.5 py-0.5 text-xs font-semibold text-zinc-800 focus:outline-none focus:border-zinc-400 cursor-pointer">
+              <option value="1">1 / linha</option>
+              <option value="2">2 / linha</option>
+              <option value="3">3 / linha</option>
+              <option value="4">4 / linha</option>
+              <option value="5">5 / linha</option>
+            </select>
+          </div>
+
+          <button id="btn-swap-orientation" title="Inverter Orientação" class="p-1.5 text-zinc-500 hover:text-zinc-900 hover:bg-white rounded-md transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Desfazer / Refazer -->
+        <div class="hidden md:flex items-center bg-zinc-100/80 rounded-lg p-0.5 border border-zinc-200/80">
+          <button id="btn-undo" title="Desfazer (Ctrl+Z)" class="p-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-white rounded-md disabled:opacity-35 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l4-4m-4 4l4 4" />
+            </svg>
+          </button>
+          <button id="btn-redo" title="Refazer (Ctrl+Y)" class="p-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-white rounded-md disabled:opacity-35 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a5 5 0 00-5 5v2m15-7l-4-4m4 4l-4 4" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Ações Direitas -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-open-templates" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-100 border border-transparent hover:border-zinc-200 flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5 text-zinc-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+          </svg>
+          <span class="hidden sm:inline">Modelos</span>
+        </button>
+
+        <button id="btn-open-projects" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-100 border border-transparent hover:border-zinc-200 flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5 text-zinc-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+          </svg>
+          <span class="hidden lg:inline">Salvar</span>
+        </button>
+
+        <button id="btn-open-print" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 active:scale-[0.98] text-white shadow-sm flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span>Imprimir</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- CORPO PRINCIPAL -->
+    <div class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+
+      <!-- SIDEBAR ESQUERDA: FERRAMENTAS -->
+      <aside class="w-full lg:w-60 min-h-0 bg-white border-b lg:border-b-0 lg:border-r border-zinc-200/80 flex lg:flex-col shrink-0 z-20 overflow-x-auto lg:overflow-y-auto">
+        <div class="p-3 flex lg:flex-col gap-3 w-full">
+          <div>
+            <p class="hidden lg:block text-[10px] font-semibold uppercase tracking-wider text-zinc-400 px-1 mb-2">Elementos</p>
+            <div class="flex lg:grid lg:grid-cols-2 gap-1.5 shrink-0">
+              <button data-add="text" class="flex items-center lg:flex-col justify-center gap-1.5 p-2.5 rounded-lg border border-zinc-200/80 bg-white hover:border-zinc-400 hover:bg-zinc-50 text-zinc-700 transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M12 6v14m-4 0h8" />
+                </svg>
+                <span class="text-[11px] font-medium">Texto</span>
+              </button>
+
+              <button data-add="barcode" class="flex items-center lg:flex-col justify-center gap-1.5 p-2.5 rounded-lg border border-zinc-200/80 bg-white hover:border-zinc-400 hover:bg-zinc-50 text-zinc-700 transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14" />
+                </svg>
+                <span class="text-[11px] font-medium">Barras</span>
+              </button>
+
+              <button data-add="qrcode" class="flex items-center lg:flex-col justify-center gap-1.5 p-2.5 rounded-lg border border-zinc-200/80 bg-white hover:border-zinc-400 hover:bg-zinc-50 text-zinc-700 transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 3h2m4 0h-2m-2-3v6m4-3v3" />
+                </svg>
+                <span class="text-[11px] font-medium">QR Code</span>
+              </button>
+
+              <button data-add="rect" class="flex items-center lg:flex-col justify-center gap-1.5 p-2.5 rounded-lg border border-zinc-200/80 bg-white hover:border-zinc-400 hover:bg-zinc-50 text-zinc-700 transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <rect x="4" y="6" width="16" height="12" rx="2" />
+                </svg>
+                <span class="text-[11px] font-medium">Caixa</span>
+              </button>
+
+              <button data-add="line" class="flex items-center lg:flex-col justify-center gap-1.5 p-2.5 rounded-lg border border-zinc-200/80 bg-white hover:border-zinc-400 hover:bg-zinc-50 text-zinc-700 transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" d="M4 12h16" />
+                </svg>
+                <span class="text-[11px] font-medium">Linha</span>
+              </button>
+
+              <button data-add="circle" class="flex items-center lg:flex-col justify-center gap-1.5 p-2.5 rounded-lg border border-zinc-200/80 bg-white hover:border-zinc-400 hover:bg-zinc-50 text-zinc-700 transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="8" />
+                </svg>
+                <span class="text-[11px] font-medium">Círculo</span>
+              </button>
+
+              <button id="btn-upload-image" class="flex items-center lg:flex-col justify-center gap-1.5 p-2.5 rounded-lg border border-dashed border-zinc-300 hover:border-zinc-500 hover:bg-zinc-50 text-zinc-700 transition shrink-0 lg:col-span-2">
+                <svg class="w-4 h-4 text-zinc-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span class="text-[11px] font-medium">Importar Logo (P&B)</span>
+              </button>
+              <input id="input-image-file" type="file" accept="image/*" class="hidden" />
+            </div>
+          </div>
+
+          <!-- Painel Dinâmico de Múltiplas Etiquetas por Linha -->
+          <div id="multi-col-panel" class="hidden pt-3 border-t border-zinc-100 space-y-2">
+            <div class="flex items-center justify-between px-1">
+              <p class="text-[10px] font-semibold uppercase tracking-wider text-blue-600">Layout em Linha</p>
+              <span id="multi-col-badge" class="text-[10px] font-mono font-medium text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">3×</span>
+            </div>
+            <p id="multi-col-desc" class="text-[11px] text-zinc-500 px-1 leading-relaxed">
+              Papel com 3 etiquetas por linha.
+            </p>
+            <div class="grid grid-cols-2 gap-1.5 px-0.5">
+              <div>
+                <label class="text-[10px] text-zinc-500 block mb-0.5">Gap X (mm)</label>
+                <input id="input-col-gap" type="number" min="0" max="15" step="0.5" value="3" class="w-full bg-zinc-50 border border-zinc-200 rounded-md px-2 py-1 text-xs font-mono text-zinc-800" />
+              </div>
+              <div>
+                <label class="text-[10px] text-zinc-500 block mb-0.5">Marg. X (mm)</label>
+                <input id="input-col-marginx" type="number" min="0" max="15" step="0.5" value="2" class="w-full bg-zinc-50 border border-zinc-200 rounded-md px-2 py-1 text-xs font-mono text-zinc-800" />
+              </div>
+            </div>
+            <button id="btn-replicate-cols" class="w-full py-1.5 px-3 rounded-lg text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/70 transition">
+              Replicar 1ª etiqueta na linha
+            </button>
+          </div>
+
+          <!-- Ícones Térmicos -->
+          <div class="hidden lg:block pt-3 border-t border-zinc-100">
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 px-1 mb-2">Ícones</p>
+            <div id="icons-grid" class="grid grid-cols-4 gap-1.5"></div>
+          </div>
+
+          <!-- Ajustes da Etiqueta -->
+          <div class="hidden lg:block pt-3 border-t border-zinc-100 space-y-2.5">
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 px-1">Canvas</p>
+
+            <div class="flex items-center justify-between px-1">
+              <label for="input-margin-mm" class="text-[11px] text-zinc-600">Margem segura</label>
+              <div class="flex items-center gap-1">
+                <input id="input-margin-mm" type="number" min="0" max="15" step="0.5" value="1.5" class="w-12 bg-zinc-50 border border-zinc-200 rounded px-1.5 py-0.5 text-[11px] font-mono text-right" />
+                <span class="text-[10px] text-zinc-400">mm</span>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between px-1">
+              <span class="text-[11px] text-zinc-600">Grade e guias</span>
+              <input id="toggle-grid" type="checkbox" checked class="w-3.5 h-3.5 accent-zinc-900 rounded cursor-pointer" />
+            </div>
+
+            <div class="flex items-center justify-between px-1">
+              <span class="text-[11px] text-zinc-600">Alinhar ao centro (Snap)</span>
+              <input id="toggle-snap" type="checkbox" checked class="w-3.5 h-3.5 accent-zinc-900 rounded cursor-pointer" />
+            </div>
+
+            <button id="btn-clear-canvas" class="w-full mt-1 py-1.5 px-3 rounded-lg text-[11px] font-medium text-rose-600 bg-rose-50/70 hover:bg-rose-100/80 border border-rose-200/60 transition">
+              Limpar etiqueta
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ÁREA CENTRAL: WORKSPACE -->
+      <main id="workspace-viewport" class="flex-1 min-h-0 workspace-bg relative flex flex-col items-center justify-center overflow-auto p-6">
+        <!-- Barra Flutuante Superior -->
+        <div class="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-10">
+          <div class="bg-white/95 backdrop-blur border border-zinc-200/80 rounded-lg px-2.5 py-1 shadow-xs text-[11px] text-zinc-600 flex items-center gap-2 pointer-events-auto">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span id="status-dimensions" class="font-medium text-zinc-900">40 × 30 mm</span>
+            <span class="text-zinc-300">/</span>
+            <span id="status-px-info" class="font-mono text-[10px] text-zinc-500">320×240 px</span>
+          </div>
+
+          <div class="bg-white/95 backdrop-blur border border-zinc-200/80 rounded-lg p-0.5 shadow-xs flex items-center gap-0.5 pointer-events-auto">
+            <button id="btn-zoom-out" title="Diminuir Zoom" class="w-6 h-6 rounded hover:bg-zinc-100 flex items-center justify-center text-zinc-600 text-sm">−</button>
+            <button id="btn-zoom-reset" title="Ajustar Zoom" class="px-2 h-6 rounded hover:bg-zinc-100 text-[11px] font-medium text-zinc-700 min-w-[46px]">150%</button>
+            <button id="btn-zoom-in" title="Aumentar Zoom" class="w-6 h-6 rounded hover:bg-zinc-100 flex items-center justify-center text-zinc-600 text-sm">+</button>
+          </div>
+        </div>
+
+        <!-- Palco da Etiqueta -->
+        <div id="label-stage-wrapper" class="relative flex items-center justify-center my-auto">
+          <div id="ruler-top" class="absolute -top-5 left-0 right-0 h-4 flex justify-between text-[9px] font-mono text-zinc-400 pointer-events-none"></div>
+          <div id="ruler-left" class="absolute top-0 bottom-0 -left-7 w-6 flex flex-col justify-between items-end pr-1 text-[9px] font-mono text-zinc-400 pointer-events-none"></div>
+
+          <div id="label-canvas" class="relative bg-white shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-zinc-300/80 rounded-[6px] overflow-hidden label-grid">
+            <div id="multi-col-guides" class="hidden absolute inset-0 pointer-events-none z-10"></div>
+            <div id="safe-margin-guide" class="absolute border border-dashed border-blue-400/50 pointer-events-none rounded-[2px]"></div>
+
+            <!-- Guias dinâmicas de centro -->
+            <div id="snap-guide-v" class="hidden absolute top-0 bottom-0 left-1/2 w-[1px] bg-blue-500 z-40 pointer-events-none"></div>
+            <div id="snap-guide-h" class="hidden absolute left-0 right-0 top-1/2 h-[1px] bg-blue-500 z-40 pointer-events-none"></div>
+
+            <!-- Camada de Elementos -->
+            <div id="elements-layer" class="absolute inset-0 z-20"></div>
+          </div>
+        </div>
+
+        <!-- Atalhos discretos -->
+        <div class="hidden sm:flex items-center gap-3 mt-4 text-[10px] text-zinc-400 bg-white/80 backdrop-blur px-3 py-1 rounded-full border border-zinc-200/70">
+          <span><b class="text-zinc-600">Setas</b> mover</span>
+          <span>·</span>
+          <span><b class="text-zinc-600">Del</b> excluir</span>
+          <span>·</span>
+          <span><b class="text-zinc-600">Ctrl+D</b> duplicar</span>
+          <span>·</span>
+          <span><b class="text-zinc-600">Ctrl+Z</b> desfazer</span>
+        </div>
+      </main>
+
+      <!-- SIDEBAR DIREITA: PROPRIEDADES & CAMADAS -->
+      <aside class="w-full lg:w-72 min-h-0 bg-white border-t lg:border-t-0 lg:border-l border-zinc-200/80 flex flex-col shrink-0 z-20 max-h-[42vh] lg:max-h-none overflow-y-auto">
+        <!-- Alinhamento Rápido -->
+        <div class="p-3 border-b border-zinc-100">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Alinhar</span>
+            <div class="flex items-center gap-0.5">
+              <button id="btn-duplicate-el" title="Duplicar (Ctrl+D)" class="p-1 rounded hover:bg-zinc-100 text-zinc-500 disabled:opacity-30" disabled>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <rect x="9" y="9" width="11" height="11" rx="2" />
+                  <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+                </svg>
+              </button>
+              <button id="btn-delete-el" title="Excluir (Del)" class="p-1 rounded hover:bg-rose-50 text-rose-500 disabled:opacity-30" disabled>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-6 gap-0.5 bg-zinc-100/80 p-0.5 rounded-lg">
+            <button data-align="left" title="Esquerda" class="align-btn p-1.5 rounded hover:bg-white text-zinc-600 flex justify-center disabled:opacity-30" disabled>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v16M8 8h10M8 16h6"/></svg>
+            </button>
+            <button data-align="center-h" title="Centro Horizontal" class="align-btn p-1.5 rounded hover:bg-white text-zinc-600 flex justify-center disabled:opacity-30" disabled>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4v16M6 8h12M8 16h8"/></svg>
+            </button>
+            <button data-align="right" title="Direita" class="align-btn p-1.5 rounded hover:bg-white text-zinc-600 flex justify-center disabled:opacity-30" disabled>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 4v16M6 8h10M10 16h6"/></svg>
+            </button>
+            <button data-align="top" title="Topo" class="align-btn p-1.5 rounded hover:bg-white text-zinc-600 flex justify-center disabled:opacity-30" disabled>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4h16M8 8v10M16 8v6"/></svg>
+            </button>
+            <button data-align="center-v" title="Centro Vertical" class="align-btn p-1.5 rounded hover:bg-white text-zinc-600 flex justify-center disabled:opacity-30" disabled>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 12h16M8 6v12M16 8v8"/></svg>
+            </button>
+            <button data-align="bottom" title="Base" class="align-btn p-1.5 rounded hover:bg-white text-zinc-600 flex justify-center disabled:opacity-30" disabled>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20h16M8 6v10M16 10v6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Propriedades -->
+        <div id="properties-panel" class="p-3.5 border-b border-zinc-100 space-y-3">
+          <div class="text-center py-6 text-zinc-400">
+            <p class="text-xs font-medium">Nenhum item selecionado</p>
+            <p class="text-[11px] mt-1">Clique em um elemento para editar.</p>
+          </div>
+        </div>
+
+        <!-- Camadas -->
+        <div class="p-3.5 flex-1 flex flex-col min-h-[140px]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Camadas</span>
+            <span id="layers-count" class="text-[10px] font-medium text-zinc-400">0</span>
+          </div>
+          <div id="layers-list" class="space-y-1 overflow-y-auto flex-1"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- MODAL: MODELOS PRONTOS -->
+  <div id="modal-templates" class="modal-backdrop hidden fixed inset-0 bg-zinc-900/35 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-zinc-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="px-5 py-3.5 border-b border-zinc-100 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-zinc-900">Modelos Prontos</h2>
+          <p class="text-[11px] text-zinc-500">Adaptáveis automaticamente ao tamanho da etiqueta atual.</p>
+        </div>
+        <button data-close-modal="modal-templates" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700">✕</button>
+      </div>
+      <div id="templates-grid" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: SALVAR & EXPORTAR -->
+  <div id="modal-projects" class="modal-backdrop hidden fixed inset-0 bg-zinc-900/35 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-zinc-200 w-full max-w-lg overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="px-5 py-3.5 border-b border-zinc-100 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-zinc-900">Salvar & Exportar</h2>
+          <p class="text-[11px] text-zinc-500">Guarde localmente ou exporte em alta resolução.</p>
+        </div>
+        <button data-close-modal="modal-projects" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700">✕</button>
+      </div>
+
+      <div class="p-5 space-y-5 overflow-y-auto">
+        <div class="bg-zinc-50 p-3 rounded-lg border border-zinc-200/80 space-y-2">
+          <label class="text-xs font-medium text-zinc-700 block">Salvar no navegador</label>
+          <div class="flex gap-2">
+            <input id="input-project-name" type="text" placeholder="Ex.: Etiqueta Produto 40x30" class="flex-1 bg-white border border-zinc-200 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-zinc-400" />
+            <button id="btn-save-local" class="px-3.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-medium transition">Salvar</button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs font-medium text-zinc-700">Exportar / Importar</p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button id="btn-export-png-203" class="p-2 rounded-lg border border-zinc-200 hover:border-zinc-400 hover:bg-zinc-50 text-[11px] font-medium text-zinc-700 transition">PNG 203 DPI</button>
+            <button id="btn-export-png-300" class="p-2 rounded-lg border border-zinc-200 hover:border-zinc-400 hover:bg-zinc-50 text-[11px] font-medium text-zinc-700 transition">PNG 300 DPI</button>
+            <button id="btn-export-json" class="p-2 rounded-lg border border-zinc-200 hover:border-zinc-400 hover:bg-zinc-50 text-[11px] font-medium text-zinc-700 transition">Baixar JSON</button>
+            <button id="btn-import-json" class="p-2 rounded-lg border border-zinc-200 hover:border-zinc-400 hover:bg-zinc-50 text-[11px] font-medium text-zinc-700 transition">Abrir JSON</button>
+            <input id="input-json-file" type="file" accept=".json" class="hidden" />
+          </div>
+        </div>
+
+        <div>
+          <p class="text-xs font-medium text-zinc-700 mb-2">Salvos recentemente</p>
+          <div id="saved-projects-list" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: IMPRESSÃO -->
+  <div id="modal-print" class="modal-backdrop hidden fixed inset-0 bg-zinc-900/35 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-zinc-200 w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-zinc-100 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-zinc-900">Imprimir na SMP-D01</h2>
+        <button data-close-modal="modal-print" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="bg-zinc-50 rounded-lg p-3.5 border border-zinc-200/80 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] text-zinc-500">Tamanho da página</p>
+            <p id="print-summary-size" class="text-sm font-semibold text-zinc-900">40 × 30 mm</p>
+          </div>
+          <div class="text-right">
+            <label for="input-print-copies" class="text-[11px] text-zinc-500 block">Cópias</label>
+            <input id="input-print-copies" type="number" min="1" max="100" value="1" class="w-16 mt-0.5 bg-white border border-zinc-200 rounded-md px-2 py-1 text-sm font-semibold text-center" />
+          </div>
+        </div>
+
+        <div class="bg-zinc-50 border border-zinc-200/80 rounded-lg p-3 text-[11px] text-zinc-600 space-y-1">
+          <p class="font-semibold text-zinc-800">Checklist rápido de impressão:</p>
+          <p>• Margens: <b>Nenhuma</b> · Escala: <b>100%</b></p>
+          <p>• Desmarque <i>Cabeçalhos e rodapés</i></p>
+          <p>• Papel no driver: <b id="print-tip-size">40×30mm</b></p>
+        </div>
+
+        <div class="flex gap-2">
+          <button data-close-modal="modal-print" class="flex-1 py-2 rounded-lg border border-zinc-200 text-xs font-medium text-zinc-700 hover:bg-zinc-50 transition">Cancelar</button>
+          <button id="btn-confirm-print" class="flex-1 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold transition">Imprimir Agora</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOASTS -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    const PX_PER_MM = 8; // 203.2 DPI
+
+    const THERMAL_ICONS = [
+      { id: 'fragile', name: 'Frágil', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l1 7a5 5 0 0 1-10 0L8 2z"/><path d="M12 14v8"/><path d="M8 22h8"/><path d="M11 6l2 2-2 2"/></svg>` },
+      { id: 'cold', name: 'Refrigerado', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>` },
+      { id: 'expiry', name: 'Validade', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>` },
+      { id: 'arrow', name: 'Topo', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/><path d="M5 21h14"/></svg>` },
+      { id: 'phone', name: 'Telefone', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>` },
+      { id: 'whatsapp', name: 'WhatsApp', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21"/><path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1"/></svg>` },
+      { id: 'instagram', name: 'Instagram', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#000"/></svg>` },
+      { id: 'price', name: 'Preço', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5" fill="#000"/></svg>` },
+      { id: 'recycle', name: 'Reciclável', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5"/><path d="M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12"/><path d="m14 16-3 3 3 3"/><path d="M8.293 13.596 7.196 9.5 3.1 10.598"/><path d="m9.344 5.811 1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843"/><path d="m13.378 9.633 4.096 1.098 1.097-4.096"/></svg>` },
+      { id: 'check', name: 'OK', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>` },
+      { id: 'star', name: 'Estrela', svg: `<svg viewBox="0 0 24 24" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>` },
+      { id: 'wifi', name: 'Wi-Fi', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="#000"/></svg>` }
+    ];
+
+    const state = {
+      widthMm: 40,
+      heightMm: 30,
+      marginMm: 1.5,
+      zoom: 1.5,
+      colsPerRow: 1,
+      colGapMm: 3,
+      colMarginXMm: 2,
+      colLabelHMm: null, // usado no preset 109x33 (22mm) ou igual à altura
+      showGrid: true,
+      snapEnabled: true,
+      selectedId: null,
+      elements: [],
+      history: [],
+      historyIndex: -1
+    };
+
+    const dom = {
+      presetSelect: document.getElementById('preset-select'),
+      inputW: document.getElementById('input-label-w'),
+      inputH: document.getElementById('input-label-h'),
+      selectCols: document.getElementById('select-cols-per-row'),
+      inputColGap: document.getElementById('input-col-gap'),
+      inputColMarginX: document.getElementById('input-col-marginx'),
+      inputMargin: document.getElementById('input-margin-mm'),
+      toggleGrid: document.getElementById('toggle-grid'),
+      toggleSnap: document.getElementById('toggle-snap'),
+      canvas: document.getElementById('label-canvas'),
+      elementsLayer: document.getElementById('elements-layer'),
+      safeMarginGuide: document.getElementById('safe-margin-guide'),
+      multiColGuides: document.getElementById('multi-col-guides'),
+      multiColPanel: document.getElementById('multi-col-panel'),
+      multiColBadge: document.getElementById('multi-col-badge'),
+      multiColDesc: document.getElementById('multi-col-desc'),
+      snapGuideV: document.getElementById('snap-guide-v'),
+      snapGuideH: document.getElementById('snap-guide-h'),
+      rulerTop: document.getElementById('ruler-top'),
+      rulerLeft: document.getElementById('ruler-left'),
+      statusDim: document.getElementById('status-dimensions'),
+      statusPx: document.getElementById('status-px-info'),
+      btnZoomReset: document.getElementById('btn-zoom-reset'),
+      propertiesPanel: document.getElementById('properties-panel'),
+      layersList: document.getElementById('layers-list'),
+      layersCount: document.getElementById('layers-count'),
+      dynamicPrintStyle: document.getElementById('dynamic-print-style'),
+      printAreaContainer: document.getElementById('print-area-container')
+    };
+
+    // Calcula geometria exata de cada etiqueta dentro da linha
+    function getColumnGeometry() {
+      const cols = Math.max(1, state.colsPerRow);
+      if (cols === 1) {
+        return {
+          cols: 1,
+          labelW: state.widthMm,
+          labelH: state.heightMm,
+          marginX: 0,
+          marginY: 0,
+          gapX: 0
+        };
+      }
+      const marginX = Math.max(0, state.colMarginXMm);
+      const gapX = Math.max(0, state.colGapMm);
+      const availableW = Math.max(cols, state.widthMm - 2 * marginX - (cols - 1) * gapX);
+      const labelW = +(availableW / cols).toFixed(2);
+      const labelH = state.colLabelHMm && state.colLabelHMm <= state.heightMm ? state.colLabelHMm : state.heightMm;
+      const marginY = +((state.heightMm - labelH) / 2).toFixed(2);
+      return { cols, labelW, labelH, marginX, marginY, gapX };
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-zinc-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        warn: 'bg-amber-600 text-white'
+      };
+      toast.className = `${colors[type] || colors.info} px-3.5 py-2 rounded-lg shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    function uid() {
+      return 'el_' + Math.random().toString(36).substring(2, 9);
+    }
+
+    function pushHistory() {
+      const snapshot = JSON.stringify({
+        widthMm: state.widthMm,
+        heightMm: state.heightMm,
+        marginMm: state.marginMm,
+        colsPerRow: state.colsPerRow,
+        colGapMm: state.colGapMm,
+        colMarginXMm: state.colMarginXMm,
+        colLabelHMm: state.colLabelHMm,
+        elements: state.elements
+      });
+      if (state.historyIndex < state.history.length - 1) {
+        state.history = state.history.slice(0, state.historyIndex + 1);
+      }
+      state.history.push(snapshot);
+      if (state.history.length > 40) state.history.shift();
+      state.historyIndex = state.history.length - 1;
+      updateUndoRedoButtons();
+    }
+
+    function undo() {
+      if (state.historyIndex <= 0) return;
+      state.historyIndex--;
+      restoreSnapshot(state.history[state.historyIndex]);
+    }
+
+    function redo() {
+      if (state.historyIndex >= state.history.length - 1) return;
+      state.historyIndex++;
+      restoreSnapshot(state.history[state.historyIndex]);
+    }
+
+    function restoreSnapshot(jsonStr) {
+      const data = JSON.parse(jsonStr);
+      state.widthMm = data.widthMm;
+      state.heightMm = data.heightMm;
+      state.marginMm = data.marginMm;
+      state.colsPerRow = data.colsPerRow || 1;
+      state.colGapMm = data.colGapMm ?? 3;
+      state.colMarginXMm = data.colMarginXMm ?? 2;
+      state.colLabelHMm = data.colLabelHMm ?? null;
+      state.elements = data.elements;
+      if (!state.elements.some(e => e.id === state.selectedId)) {
+        state.selectedId = null;
+      }
+      syncDimensionInputs();
+      renderAll();
+      updateUndoRedoButtons();
+    }
+
+    function updateUndoRedoButtons() {
+      document.getElementById('btn-undo').disabled = state.historyIndex <= 0;
+      document.getElementById('btn-redo').disabled = state.historyIndex >= state.history.length - 1;
+    }
+
+    function syncDimensionInputs() {
+      dom.inputW.value = state.widthMm;
+      dom.inputH.value = state.heightMm;
+      dom.inputMargin.value = state.marginMm;
+      dom.selectCols.value = String(state.colsPerRow);
+      dom.inputColGap.value = state.colGapMm;
+      dom.inputColMarginX.value = state.colMarginXMm;
+
+      if (state.colsPerRow === 3 && state.widthMm === 109 && state.heightMm === 33 && state.colLabelHMm === 22) {
+        dom.presetSelect.value = '109x33_3col';
+      } else {
+        const key = `${state.widthMm}x${state.heightMm}`;
+        const options = Array.from(dom.presetSelect.options).map(o => o.value);
+        dom.presetSelect.value = options.includes(key) && state.colsPerRow === 1 ? key : 'custom';
+      }
+
+      dom.multiColPanel.classList.toggle('hidden', state.colsPerRow <= 1);
+      if (state.colsPerRow > 1) {
+        const geo = getColumnGeometry();
+        dom.multiColBadge.textContent = `${geo.cols}×`;
+        dom.multiColDesc.innerHTML = `<b>${geo.cols} etiquetas</b> por linha (${geo.labelW} × ${geo.labelH} mm cada).`;
+      }
+
+      dom.dynamicPrintStyle.textContent = `
+        @media print {
+          @page {
+            size: ${state.widthMm}mm ${state.heightMm}mm;
+            margin: 0mm;
+          }
+        }
+      `;
+    }
+
+    function updateCanvasGeometry() {
+      const baseW = state.widthMm * PX_PER_MM;
+      const baseH = state.heightMm * PX_PER_MM;
+      const scaledW = Math.round(baseW * state.zoom);
+      const scaledH = Math.round(baseH * state.zoom);
+      const scaleFactor = PX_PER_MM * state.zoom;
+      const geo = getColumnGeometry();
+
+      dom.canvas.style.width = `${scaledW}px`;
+      dom.canvas.style.height = `${scaledH}px`;
+
+      const gridStep = 2 * scaleFactor;
+      dom.canvas.style.backgroundSize = `${gridStep}px ${gridStep}px`;
+      dom.canvas.classList.toggle('label-grid', state.showGrid);
+
+      const marginPx = state.marginMm * scaleFactor;
+      dom.safeMarginGuide.style.left = `${marginPx}px`;
+      dom.safeMarginGuide.style.top = `${marginPx}px`;
+      dom.safeMarginGuide.style.right = `${marginPx}px`;
+      dom.safeMarginGuide.style.bottom = `${marginPx}px`;
+      dom.safeMarginGuide.style.display = state.showGrid && state.marginMm > 0 && geo.cols === 1 ? 'block' : 'none';
+
+      // Guias visuais para N etiquetas por linha
+      if (geo.cols > 1 && state.showGrid) {
+        dom.multiColGuides.classList.remove('hidden');
+        let html = '';
+        for (let i = 0; i < geo.cols; i++) {
+          const xMm = geo.marginX + i * (geo.labelW + geo.gapX);
+          html += `
+            <div style="
+              position: absolute;
+              left: ${xMm * scaleFactor}px;
+              top: ${geo.marginY * scaleFactor}px;
+              width: ${geo.labelW * scaleFactor}px;
+              height: ${geo.labelH * scaleFactor}px;
+              border: 1px dashed rgba(37, 99, 235, 0.55);
+              border-radius: 3px;
+              background: rgba(37, 99, 235, 0.025);
+            ">
+              <span style="
+                position: absolute;
+                top: -13px;
+                left: 1px;
+                font-size: 9px;
+                font-weight: 600;
+                color: #2563eb;
+                font-family: 'JetBrains Mono', monospace;
+                white-space: nowrap;
+              ">${i + 1} · ${geo.labelW}×${geo.labelH}</span>
+            </div>
+          `;
+        }
+        dom.multiColGuides.innerHTML = html;
+      } else {
+        dom.multiColGuides.classList.add('hidden');
+        dom.multiColGuides.innerHTML = '';
+      }
+
+      dom.statusDim.textContent = geo.cols > 1
+        ? `${state.widthMm} × ${state.heightMm} mm · ${geo.cols}/linha`
+        : `${state.widthMm} × ${state.heightMm} mm`;
+      dom.statusPx.textContent = `${baseW}×${baseH} px`;
+      dom.btnZoomReset.textContent = `${Math.round(state.zoom * 100)}%`;
+
+      dom.rulerTop.innerHTML = `<span>0</span><span>${Math.round(state.widthMm / 2)}mm</span><span>${state.widthMm}mm</span>`;
+      dom.rulerLeft.innerHTML = `<span>0</span><span>${Math.round(state.heightMm / 2)}</span><span>${state.heightMm}</span>`;
+    }
+
+    function replicateFirstColumn() {
+      const geo = getColumnGeometry();
+      if (geo.cols <= 1) return;
+      const stepX = geo.labelW + geo.gapX;
+      const col1RightEdge = geo.marginX + geo.labelW + 1;
+
+      const firstColElements = state.elements.filter(el => el.xMm < col1RightEdge);
+      if (firstColElements.length === 0) {
+        showToast('Adicione elementos na 1ª etiqueta primeiro.', 'warn');
+        return;
+      }
+
+      const replicated = [...firstColElements];
+      for (let col = 1; col < geo.cols; col++) {
+        firstColElements.forEach(el => {
+          const clone = JSON.parse(JSON.stringify(el));
+          clone.id = uid();
+          clone.xMm = +(el.xMm + col * stepX).toFixed(2);
+          replicated.push(clone);
+        });
+      }
+
+      state.elements = replicated;
+      pushHistory();
+      renderAll();
+      showToast(`Replicado nas ${geo.cols} etiquetas da linha!`, 'success');
+    }
+
+    function addElement(type, extra = {}) {
+      const geo = getColumnGeometry();
+      const w = geo.labelW;
+      const h = geo.labelH;
+      const offsetX = geo.marginX;
+      const offsetY = geo.marginY;
+
+      let el = {
+        id: uid(),
+        type,
+        name: '',
+        xMm: +(offsetX + Math.max(1, w * 0.1)).toFixed(1),
+        yMm: +(offsetY + Math.max(1, h * 0.2)).toFixed(1),
+        wMm: +(w * 0.8).toFixed(1),
+        hMm: +(h * 0.3).toFixed(1),
+        rotation: 0,
+        locked: false,
+        ...extra
+      };
+
+      if (type === 'text') {
+        el.name = 'Texto';
+        el.text = extra.text || 'ETIQUETA SMP-D01';
+        el.fontFamily = extra.fontFamily || 'Inter, sans-serif';
+        el.fontSizePt = extra.fontSizePt || Math.max(6.5, Math.min(11, Math.round(h * 0.32)));
+        el.bold = extra.bold !== undefined ? extra.bold : true;
+        el.italic = extra.italic || false;
+        el.align = extra.align || 'center';
+        el.inverted = extra.inverted || false;
+        el.hMm = Math.max(4.5, +(h * 0.28).toFixed(1));
+      } else if (type === 'barcode') {
+        el.name = 'Barras';
+        el.value = extra.value || '7891234567895';
+        el.format = extra.format || 'CODE128';
+        el.showText = extra.showText !== undefined ? extra.showText : true;
+        el.wMm = +(w * 0.84).toFixed(1);
+        el.hMm = +(h * 0.45).toFixed(1);
+        el.xMm = +(offsetX + (w - el.wMm) / 2).toFixed(1);
+      } else if (type === 'qrcode') {
+        const side = +Math.min(w * 0.5, h * 0.65).toFixed(1);
+        el.name = 'QR Code';
+        el.value = extra.value || 'https://smp-d01.local';
+        el.wMm = side;
+        el.hMm = side;
+        el.xMm = +(offsetX + (w - side) / 2).toFixed(1);
+        el.yMm = +(offsetY + (h - side) / 2).toFixed(1);
+      } else if (type === 'rect') {
+        el.name = 'Caixa';
+        el.filled = extra.filled || false;
+        el.strokeMm = extra.strokeMm || 0.35;
+        el.radiusMm = extra.radiusMm || 0.6;
+      } else if (type === 'line') {
+        el.name = 'Linha';
+        el.wMm = +(w * 0.85).toFixed(1);
+        el.hMm = 1.5;
+        el.strokeMm = extra.strokeMm || 0.4;
+        el.xMm = +(offsetX + (w - el.wMm) / 2).toFixed(1);
+        el.yMm = +(offsetY + h * 0.5).toFixed(1);
+      } else if (type === 'circle') {
+        const side = +Math.min(w * 0.38, h * 0.42).toFixed(1);
+        el.name = 'Círculo';
+        el.wMm = side;
+        el.hMm = side;
+        el.filled = extra.filled || false;
+        el.strokeMm = extra.strokeMm || 0.35;
+      } else if (type === 'icon') {
+        const side = +Math.min(w * 0.34, h * 0.45).toFixed(1);
+        el.name = extra.iconName || 'Ícone';
+        el.svg = extra.svg;
+        el.wMm = side;
+        el.hMm = side;
+        el.xMm = +(offsetX + (w - side) / 2).toFixed(1);
+        el.yMm = +(offsetY + (h - side) / 2).toFixed(1);
+      } else if (type === 'image') {
+        el.name = 'Imagem';
+        el.originalSrc = extra.originalSrc;
+        el.processedSrc = extra.processedSrc;
+        el.threshold = extra.threshold || 140;
+        el.wMm = extra.wMm || +(w * 0.45).toFixed(1);
+        el.hMm = extra.hMm || +(h * 0.45).toFixed(1);
+      }
+
+      state.elements.push(el);
+      state.selectedId = el.id;
+      pushHistory();
+      renderAll();
+    }
+
+    function processImageToMonochrome(dataUrl, threshold = 140) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 480;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          const off = document.createElement('canvas');
+          off.width = w; off.height = h;
+          const ctx = off.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const val = lum < threshold ? 0 : 255;
+            d[i] = d[i + 1] = d[i + 2] = val;
+            d[i + 3] = 255;
+          }
+          ctx.putImageData(imgData, 0, 0);
+          resolve({ processedSrc: off.toDataURL('image/png'), aspectRatio: w / h });
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    function buildElementContentNode(el, scaleFactor) {
+      const wrapper = document.createElement('div');
+      wrapper.style.cssText = 'width:100%;height:100%;overflow:hidden;display:flex;align-items:center;';
+      wrapper.style.justifyContent = el.align === 'left' ? 'flex-start' : el.align === 'right' ? 'flex-end' : 'center';
+
+      if (el.type === 'text') {
+        const fontSizePx = (el.fontSizePt * (96 / 72)) * (scaleFactor / (96 / 25.4));
+        wrapper.style.backgroundColor = el.inverted ? '#000' : 'transparent';
+        wrapper.style.color = el.inverted ? '#fff' : '#000';
+        wrapper.style.fontFamily = el.fontFamily;
+        wrapper.style.fontSize = `${fontSizePx}px`;
+        wrapper.style.fontWeight = el.bold ? '700' : '400';
+        wrapper.style.fontStyle = el.italic ? 'italic' : 'normal';
+        wrapper.style.textAlign = el.align || 'center';
+        wrapper.style.lineHeight = '1.15';
+        wrapper.style.padding = el.inverted ? `${0.5 * scaleFactor}px ${1 * scaleFactor}px` : '0px';
+        wrapper.style.whiteSpace = 'pre-wrap';
+        wrapper.style.wordBreak = 'break-word';
+        wrapper.textContent = el.text;
+      } else if (el.type === 'barcode') {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.style.width = '100%'; svg.style.height = '100%';
+        try {
+          JsBarcode(svg, el.value || '123456', {
+            format: el.format || 'CODE128',
+            lineColor: '#000',
+            background: 'transparent',
+            width: 2,
+            height: 60,
+            displayValue: el.showText !== false,
+            fontSize: 14,
+            fontOptions: 'bold',
+            margin: 0
+          });
+          svg.setAttribute('preserveAspectRatio', 'none');
+          wrapper.appendChild(svg);
+        } catch {
+          wrapper.innerHTML = `<span style="font-size:10px;font-family:monospace;">[inválido]</span>`;
+        }
+      } else if (el.type === 'qrcode') {
+        try {
+          const qr = qrcode(0, 'M');
+          qr.addData(el.value || 'SMP-D01');
+          qr.make();
+          wrapper.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0 });
+          const svgEl = wrapper.querySelector('svg');
+          if (svgEl) { svgEl.style.width = '100%'; svgEl.style.height = '100%'; }
+        } catch {
+          wrapper.textContent = 'QR Erro';
+        }
+      } else if (el.type === 'rect') {
+        const b = Math.max(1, (el.strokeMm || 0.35) * scaleFactor);
+        wrapper.style.backgroundColor = el.filled ? '#000' : 'transparent';
+        wrapper.style.border = el.filled ? 'none' : `${b}px solid #000`;
+        wrapper.style.borderRadius = `${(el.radiusMm || 0) * scaleFactor}px`;
+      } else if (el.type === 'line') {
+        const line = document.createElement('div');
+        line.style.width = '100%';
+        line.style.height = `${Math.max(1, (el.strokeMm || 0.4) * scaleFactor)}px`;
+        line.style.backgroundColor = '#000';
+        wrapper.appendChild(line);
+      } else if (el.type === 'circle') {
+        const b = Math.max(1, (el.strokeMm || 0.35) * scaleFactor);
+        wrapper.style.backgroundColor = el.filled ? '#000' : 'transparent';
+        wrapper.style.border = el.filled ? 'none' : `${b}px solid #000`;
+        wrapper.style.borderRadius = '9999px';
+      } else if (el.type === 'icon') {
+        wrapper.innerHTML = el.svg;
+        const svgEl = wrapper.querySelector('svg');
+        if (svgEl) { svgEl.style.width = '100%'; svgEl.style.height = '100%'; }
+      } else if (el.type === 'image') {
+        const img = document.createElement('img');
+        img.src = el.processedSrc;
+        img.style.cssText = 'width:100%;height:100%;object-fit:contain;';
+        img.draggable = false;
+        wrapper.appendChild(img);
+      }
+      return wrapper;
+    }
+
+    function renderElements() {
+      dom.elementsLayer.innerHTML = '';
+      const scaleFactor = PX_PER_MM * state.zoom;
+
+      state.elements.forEach((el) => {
+        const node = document.createElement('div');
+        node.className = 'canvas-el';
+        if (el.id === state.selectedId) node.classList.add('selected');
+        if (el.locked) node.classList.add('locked');
+        node.dataset.id = el.id;
+
+        node.style.left = `${el.xMm * scaleFactor}px`;
+        node.style.top = `${el.yMm * scaleFactor}px`;
+        node.style.width = `${el.wMm * scaleFactor}px`;
+        node.style.height = `${el.hMm * scaleFactor}px`;
+        node.style.transform = `rotate(${el.rotation || 0}deg)`;
+
+        node.appendChild(buildElementContentNode(el, scaleFactor));
+
+        if (el.id === state.selectedId && !el.locked) {
+          ['nw', 'ne', 'sw', 'se'].forEach((dir) => {
+            const h = document.createElement('div');
+            h.className = `resize-handle handle-${dir}`;
+            h.dataset.resize = dir;
+            node.appendChild(h);
+          });
+          const rl = document.createElement('div'); rl.className = 'rotate-line'; node.appendChild(rl);
+          const rh = document.createElement('div'); rh.className = 'rotate-handle'; rh.dataset.rotate = 'true'; node.appendChild(rh);
+        }
+
+        dom.elementsLayer.appendChild(node);
+      });
+    }
+
+    function renderPropertiesPanel() {
+      const el = state.elements.find(i => i.id === state.selectedId);
+      const hasSel = Boolean(el);
+      document.getElementById('btn-duplicate-el').disabled = !hasSel;
+      document.getElementById('btn-delete-el').disabled = !hasSel;
+      document.querySelectorAll('.align-btn').forEach(b => (b.disabled = !hasSel));
+
+      if (!el) {
+        dom.propertiesPanel.innerHTML = `
+          <div class="text-center py-6 text-zinc-400">
+            <p class="text-xs font-medium">Nenhum item selecionado</p>
+            <p class="text-[11px] mt-1">Clique em um elemento para editar.</p>
+          </div>
+        `;
+        return;
+      }
+
+      let specific = '';
+      if (el.type === 'text') {
+        specific = `
+          <div class="space-y-2.5">
+            <div>
+              <label class="text-[10px] font-medium text-zinc-500 block mb-1">Texto</label>
+              <textarea id="prop-text" rows="2" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-zinc-400">${el.text}</textarea>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[10px] font-medium text-zinc-500 block mb-1">Fonte</label>
+                <select id="prop-font" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-xs">
+                  <option value="Inter, sans-serif" ${el.fontFamily.includes('Inter') ? 'selected' : ''}>Sans</option>
+                  <option value="'Oswald', sans-serif" ${el.fontFamily.includes('Oswald') ? 'selected' : ''}>Condensada</option>
+                  <option value="'JetBrains Mono', monospace" ${el.fontFamily.includes('JetBrains') ? 'selected' : ''}>Mono</option>
+                  <option value="'Playfair Display', serif" ${el.fontFamily.includes('Playfair') ? 'selected' : ''}>Serif</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[10px] font-medium text-zinc-500 block mb-1">Tam (pt)</label>
+                <input id="prop-fontsize" type="number" min="4" max="72" step="0.5" value="${el.fontSizePt}" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-xs font-mono" />
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <div class="flex bg-zinc-100 p-0.5 rounded-lg gap-0.5">
+                <button id="prop-bold" class="px-2 py-1 rounded text-xs font-bold ${el.bold ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-white'}">B</button>
+                <button id="prop-italic" class="px-2 py-1 rounded text-xs italic font-serif ${el.italic ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-white'}">I</button>
+                <button id="prop-inverted" class="px-2 py-1 rounded text-[10px] font-medium ${el.inverted ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-white'}">Inverter</button>
+              </div>
+              <div class="flex bg-zinc-100 p-0.5 rounded-lg gap-0.5">
+                <button data-talign="left" class="talign-btn px-1.5 py-1 rounded text-[10px] ${el.align === 'left' ? 'bg-white shadow-xs font-semibold text-zinc-900' : 'text-zinc-500'}">E</button>
+                <button data-talign="center" class="talign-btn px-1.5 py-1 rounded text-[10px] ${el.align === 'center' ? 'bg-white shadow-xs font-semibold text-zinc-900' : 'text-zinc-500'}">C</button>
+                <button data-talign="right" class="talign-btn px-1.5 py-1 rounded text-[10px] ${el.align === 'right' ? 'bg-white shadow-xs font-semibold text-zinc-900' : 'text-zinc-500'}">D</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (el.type === 'barcode') {
+        specific = `
+          <div class="space-y-2">
+            <div>
+              <label class="text-[10px] font-medium text-zinc-500 block mb-1">Valor</label>
+              <input id="prop-barcode-val" type="text" value="${el.value}" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+            <div class="grid grid-cols-2 gap-2 items-center">
+              <select id="prop-barcode-fmt" class="bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-xs">
+                <option value="CODE128" ${el.format === 'CODE128' ? 'selected' : ''}>CODE 128</option>
+                <option value="EAN13" ${el.format === 'EAN13' ? 'selected' : ''}>EAN-13</option>
+                <option value="CODE39" ${el.format === 'CODE39' ? 'selected' : ''}>CODE 39</option>
+                <option value="UPC" ${el.format === 'UPC' ? 'selected' : ''}>UPC-A</option>
+              </select>
+              <label class="flex items-center gap-1.5 text-[11px] text-zinc-600 cursor-pointer">
+                <input id="prop-barcode-text" type="checkbox" ${el.showText !== false ? 'checked' : ''} class="accent-zinc-900" />
+                <span>Texto</span>
+              </label>
+            </div>
+          </div>
+        `;
+      } else if (el.type === 'qrcode') {
+        specific = `
+          <div>
+            <label class="text-[10px] font-medium text-zinc-500 block mb-1">Conteúdo / URL / PIX</label>
+            <textarea id="prop-qr-val" rows="2" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs font-mono">${el.value}</textarea>
+          </div>
+        `;
+      } else if (el.type === 'rect' || el.type === 'circle' || el.type === 'line') {
+        specific = `
+          <div class="grid grid-cols-2 gap-2 items-center">
+            <div>
+              <label class="text-[10px] font-medium text-zinc-500 block mb-1">Espessura (mm)</label>
+              <input id="prop-stroke" type="number" min="0.2" max="5" step="0.1" value="${el.strokeMm || 0.35}" class="w-full bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 text-xs font-mono" />
+            </div>
+            ${el.type !== 'line' ? `
+              <label class="flex items-center gap-1.5 text-[11px] text-zinc-600 pt-4 cursor-pointer">
+                <input id="prop-filled" type="checkbox" ${el.filled ? 'checked' : ''} class="accent-zinc-900" />
+                <span>Preencher</span>
+              </label>
+            ` : ''}
+          </div>
+        `;
+      } else if (el.type === 'image') {
+        specific = `
+          <div>
+            <div class="flex justify-between text-[10px] font-medium text-zinc-500 mb-1">
+              <span>Contraste P&B</span>
+              <span id="threshold-val-label" class="font-mono">${el.threshold}</span>
+            </div>
+            <input id="prop-threshold" type="range" min="30" max="230" value="${el.threshold}" class="w-full accent-zinc-900 cursor-pointer" />
+          </div>
+        `;
+      }
+
+      dom.propertiesPanel.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-zinc-900">${el.name}</span>
+          <span class="text-[9px] font-mono text-zinc-400 uppercase">${el.type}</span>
+        </div>
+        ${specific}
+        <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-zinc-100">
+          <div>
+            <label class="text-[10px] text-zinc-400">X (mm)</label>
+            <input id="prop-x" type="number" step="0.5" value="${el.xMm}" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 text-[11px] font-mono" />
+          </div>
+          <div>
+            <label class="text-[10px] text-zinc-400">Y (mm)</label>
+            <input id="prop-y" type="number" step="0.5" value="${el.yMm}" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 text-[11px] font-mono" />
+          </div>
+          <div>
+            <label class="text-[10px] text-zinc-400">L (mm)</label>
+            <input id="prop-w" type="number" min="1" step="0.5" value="${el.wMm}" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 text-[11px] font-mono" />
+          </div>
+          <div>
+            <label class="text-[10px] text-zinc-400">A (mm)</label>
+            <input id="prop-h" type="number" min="1" step="0.5" value="${el.hMm}" class="w-full bg-zinc-50 border border-zinc-200 rounded px-2 py-1 text-[11px] font-mono" />
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-[10px] text-zinc-400 mb-0.5">
+            <span>Rotação</span>
+            <span class="font-mono">${Math.round(el.rotation || 0)}°</span>
+          </div>
+          <input id="prop-rot" type="range" min="-180" max="180" step="1" value="${el.rotation || 0}" class="w-full accent-zinc-900 cursor-pointer" />
+        </div>
+      `;
+
+      bindPropertyInputs(el);
+    }
+
+    function bindPropertyInputs(el) {
+      const updateField = (k, v, commit = true) => { el[k] = v; renderElements(); renderLayers(); if (commit) pushHistory(); };
+      const bind = (id, ev, fn) => { const n = document.getElementById(id); if (n) n.addEventListener(ev, fn); };
+
+      bind('prop-text', 'input', e => { el.text = e.target.value; renderElements(); });
+      bind('prop-text', 'change', () => pushHistory());
+      bind('prop-font', 'change', e => updateField('fontFamily', e.target.value));
+      bind('prop-fontsize', 'input', e => updateField('fontSizePt', parseFloat(e.target.value) || 8, false));
+      bind('prop-fontsize', 'change', () => pushHistory());
+      bind('prop-bold', 'click', () => { updateField('bold', !el.bold); renderPropertiesPanel(); });
+      bind('prop-italic', 'click', () => { updateField('italic', !el.italic); renderPropertiesPanel(); });
+      bind('prop-inverted', 'click', () => { updateField('inverted', !el.inverted); renderPropertiesPanel(); });
+      document.querySelectorAll('.talign-btn').forEach(btn => btn.addEventListener('click', () => { updateField('align', btn.dataset.talign); renderPropertiesPanel(); }));
+
+      bind('prop-barcode-val', 'input', e => { el.value = e.target.value; renderElements(); });
+      bind('prop-barcode-val', 'change', () => pushHistory());
+      bind('prop-barcode-fmt', 'change', e => updateField('format', e.target.value));
+      bind('prop-barcode-text', 'change', e => updateField('showText', e.target.checked));
+      bind('prop-qr-val', 'input', e => { el.value = e.target.value; renderElements(); });
+      bind('prop-qr-val', 'change', () => pushHistory());
+      bind('prop-stroke', 'input', e => updateField('strokeMm', parseFloat(e.target.value) || 0.3, false));
+      bind('prop-stroke', 'change', () => pushHistory());
+      bind('prop-filled', 'change', e => updateField('filled', e.target.checked));
+
+      bind('prop-threshold', 'input', async e => {
+        const val = parseInt(e.target.value, 10);
+        el.threshold = val;
+        const lbl = document.getElementById('threshold-val-label');
+        if (lbl) lbl.textContent = val;
+        const res = await processImageToMonochrome(el.originalSrc, val);
+        el.processedSrc = res.processedSrc;
+        renderElements();
+      });
+      bind('prop-threshold', 'change', () => pushHistory());
+
+      bind('prop-x', 'change', e => updateField('xMm', +(parseFloat(e.target.value) || 0).toFixed(1)));
+      bind('prop-y', 'change', e => updateField('yMm', +(parseFloat(e.target.value) || 0).toFixed(1)));
+      bind('prop-w', 'change', e => updateField('wMm', Math.max(1, +(parseFloat(e.target.value) || 1).toFixed(1))));
+      bind('prop-h', 'change', e => updateField('hMm', Math.max(1, +(parseFloat(e.target.value) || 1).toFixed(1))));
+      bind('prop-rot', 'input', e => { el.rotation = parseInt(e.target.value, 10) || 0; renderElements(); });
+      bind('prop-rot', 'change', () => { renderPropertiesPanel(); pushHistory(); });
+    }
+
+    function renderLayers() {
+      dom.layersCount.textContent = state.elements.length;
+      if (state.elements.length === 0) {
+        dom.layersList.innerHTML = `<p class="text-[11px] text-zinc-400 text-center py-3">Vazio</p>`;
+        return;
+      }
+      const reversed = [...state.elements].reverse();
+      dom.layersList.innerHTML = reversed.map(el => {
+        const sel = el.id === state.selectedId;
+        const label = el.type === 'text' ? el.text : el.name;
+        return `
+          <div data-layer-id="${el.id}" class="flex items-center justify-between gap-1 px-2 py-1 rounded-md border text-[11px] cursor-pointer transition ${
+            sel ? 'bg-zinc-900 border-zinc-900 text-white font-medium' : 'bg-zinc-50 border-zinc-200/70 text-zinc-700 hover:bg-zinc-100'
+          }">
+            <span class="truncate flex-1">${label}</span>
+            <div class="flex items-center gap-0.5 shrink-0 opacity-80">
+              <button data-layer-action="up" data-id="${el.id}" class="px-1 hover:opacity-100">↑</button>
+              <button data-layer-action="down" data-id="${el.id}" class="px-1 hover:opacity-100">↓</button>
+              <button data-layer-action="lock" data-id="${el.id}" class="px-0.5 hover:opacity-100">${el.locked ? '🔒' : '🔓'}</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      updateCanvasGeometry();
+      renderElements();
+      renderPropertiesPanel();
+      renderLayers();
+    }
+
+    // Drag / Resize / Rotate
+    let interaction = null;
+    dom.canvas.addEventListener('pointerdown', (e) => {
+      const target = e.target;
+      const elNode = target.closest('.canvas-el');
+      if (!elNode) {
+        state.selectedId = null;
+        renderElements(); renderPropertiesPanel(); renderLayers();
+        return;
+      }
+      const el = state.elements.find(i => i.id === elNode.dataset.id);
+      if (!el) return;
+      state.selectedId = el.id;
+      renderElements(); renderPropertiesPanel(); renderLayers();
+      if (el.locked) return;
+
+      const scaleFactor = PX_PER_MM * state.zoom;
+      const rect = dom.canvas.getBoundingClientRect();
+
+      if (target.dataset.resize) {
+        interaction = { mode: 'resize', dir: target.dataset.resize, el, startX: e.clientX, startY: e.clientY, origX: el.xMm, origY: el.yMm, origW: el.wMm, origH: el.hMm, scaleFactor };
+      } else if (target.dataset.rotate) {
+        interaction = { mode: 'rotate', el, centerX: rect.left + (el.xMm + el.wMm / 2) * scaleFactor, centerY: rect.top + (el.yMm + el.hMm / 2) * scaleFactor };
+      } else {
+        interaction = { mode: 'drag', el, startX: e.clientX, startY: e.clientY, origX: el.xMm, origY: el.yMm, scaleFactor };
+      }
+      e.preventDefault();
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!interaction) return;
+      const { mode, el } = interaction;
+      if (mode === 'drag') {
+        const dx = (e.clientX - interaction.startX) / interaction.scaleFactor;
+        const dy = (e.clientY - interaction.startY) / interaction.scaleFactor;
+        let nx = +(interaction.origX + dx).toFixed(1);
+        let ny = +(interaction.origY + dy).toFixed(1);
+        let sv = false, sh = false;
+        if (state.snapEnabled) {
+          if (Math.abs(nx + el.wMm / 2 - state.widthMm / 2) < 0.7) { nx = +(state.widthMm / 2 - el.wMm / 2).toFixed(1); sv = true; }
+          if (Math.abs(ny + el.hMm / 2 - state.heightMm / 2) < 0.7) { ny = +(state.heightMm / 2 - el.hMm / 2).toFixed(1); sh = true; }
+        }
+        dom.snapGuideV.classList.toggle('hidden', !sv);
+        dom.snapGuideH.classList.toggle('hidden', !sh);
+        el.xMm = nx; el.yMm = ny;
+        renderElements();
+      } else if (mode === 'resize') {
+        const dx = (e.clientX - interaction.startX) / interaction.scaleFactor;
+        const dy = (e.clientY - interaction.startY) / interaction.scaleFactor;
+        const d = interaction.dir;
+        if (d.includes('e')) el.wMm = Math.max(2, +(interaction.origW + dx).toFixed(1));
+        if (d.includes('s')) el.hMm = Math.max(1.5, +(interaction.origH + dy).toFixed(1));
+        if (d.includes('w')) { const nw = Math.max(2, +(interaction.origW - dx).toFixed(1)); el.xMm = +(interaction.origX + (interaction.origW - nw)).toFixed(1); el.wMm = nw; }
+        if (d.includes('n')) { const nh = Math.max(1.5, +(interaction.origH - dy).toFixed(1)); el.yMm = +(interaction.origY + (interaction.origH - nh)).toFixed(1); el.hMm = nh; }
+        renderElements();
+      } else if (mode === 'rotate') {
+        const rad = Math.atan2(e.clientY - interaction.centerY, e.clientX - interaction.centerX);
+        let deg = Math.round((rad * 180) / Math.PI + 90);
+        if (deg > 180) deg -= 360;
+        if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+        el.rotation = deg;
+        renderElements();
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!interaction) return;
+      dom.snapGuideV.classList.add('hidden');
+      dom.snapGuideH.classList.add('hidden');
+      interaction = null;
+      renderPropertiesPanel();
+      pushHistory();
+    });
+
+    // Atalhos
+    window.addEventListener('keydown', (e) => {
+      const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !isInput) { e.preventDefault(); undo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !isInput) { e.preventDefault(); redo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && !isInput && state.selectedId) { e.preventDefault(); duplicateSelected(); return; }
+      if (isInput) return;
+      const el = state.elements.find(i => i.id === state.selectedId);
+      if (!el) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
+      else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !el.locked) {
+        e.preventDefault();
+        const step = e.shiftKey ? 1 : 0.2;
+        if (e.key === 'ArrowLeft') el.xMm = +(el.xMm - step).toFixed(1);
+        if (e.key === 'ArrowRight') el.xMm = +(el.xMm + step).toFixed(1);
+        if (e.key === 'ArrowUp') el.yMm = +(el.yMm - step).toFixed(1);
+        if (e.key === 'ArrowDown') el.yMm = +(el.yMm + step).toFixed(1);
+        renderElements(); renderPropertiesPanel();
+      }
+    });
+
+    function duplicateSelected() {
+      const el = state.elements.find(i => i.id === state.selectedId);
+      if (!el) return;
+      const copy = JSON.parse(JSON.stringify(el));
+      copy.id = uid(); copy.xMm = +(copy.xMm + 2).toFixed(1); copy.yMm = +(copy.yMm + 2).toFixed(1);
+      state.elements.push(copy); state.selectedId = copy.id;
+      pushHistory(); renderAll(); showToast('Duplicado');
+    }
+
+    function deleteSelected() {
+      if (!state.selectedId) return;
+      state.elements = state.elements.filter(i => i.id !== state.selectedId);
+      state.selectedId = null;
+      pushHistory(); renderAll();
+    }
+
+    const TEMPLATES = [
+      {
+        id: 'product-price', title: 'Produto & Preço', desc: 'Nome, preço invertido e código de barras.',
+        build: (w, h) => [
+          { id: uid(), type: 'text', name: 'Produto', text: 'CAFÉ TORRADO 250G', xMm: 2, yMm: 1.5, wMm: w - 4, hMm: +(h * 0.22).toFixed(1), fontFamily: 'Inter, sans-serif', fontSizePt: Math.max(7, Math.round(h * 0.28)), bold: true, italic: false, align: 'center', inverted: false, rotation: 0, locked: false },
+          { id: uid(), type: 'text', name: 'Preço', text: 'R$ 24,90', xMm: 2, yMm: +(h * 0.25).toFixed(1), wMm: w - 4, hMm: +(h * 0.27).toFixed(1), fontFamily: "'Oswald', sans-serif", fontSizePt: Math.max(10, Math.round(h * 0.4)), bold: true, italic: false, align: 'center', inverted: true, rotation: 0, locked: false },
+          { id: uid(), type: 'barcode', name: 'EAN', value: '7898912345012', format: 'CODE128', showText: true, xMm: +(w * 0.1).toFixed(1), yMm: +(h * 0.56).toFixed(1), wMm: +(w * 0.8).toFixed(1), hMm: +(h * 0.37).toFixed(1), rotation: 0, locked: false }
+        ]
+      },
+      {
+        id: 'kitchen-expiry', title: 'Validade & Lote', desc: 'Controle de manipulação e datas.',
+        build: (w, h) => [
+          { id: uid(), type: 'text', name: 'Título', text: 'CONTROLE DE VALIDADE', xMm: 1.5, yMm: 1.5, wMm: w - 3, hMm: +(h * 0.22).toFixed(1), fontFamily: 'Inter, sans-serif', fontSizePt: Math.max(6.5, Math.round(h * 0.24)), bold: true, italic: false, align: 'center', inverted: true, rotation: 0, locked: false },
+          { id: uid(), type: 'text', name: 'Datas', text: 'PROD: ___/___/26\nVAL:  ___/___/26\nRESP: ____________', xMm: 2, yMm: +(h * 0.28).toFixed(1), wMm: w - 4, hMm: +(h * 0.65).toFixed(1), fontFamily: "'JetBrains Mono', monospace", fontSizePt: Math.max(6.5, Math.round(h * 0.24)), bold: true, italic: false, align: 'left', inverted: false, rotation: 0, locked: false }
+        ]
+      },
+      {
+        id: 'qr-pix-social', title: 'QR Code + Contato', desc: 'QR Code nítido para PIX ou Instagram.',
+        build: (w, h) => {
+          const s = +Math.min(w * 0.45, h * 0.78).toFixed(1);
+          return [
+            { id: uid(), type: 'qrcode', name: 'QR Code', value: 'https://instagram.com/sualoja', xMm: 2, yMm: +((h - s) / 2).toFixed(1), wMm: s, hMm: s, rotation: 0, locked: false },
+            { id: uid(), type: 'text', name: 'Texto', text: 'SIGA A LOJA\n@SUALOJA', xMm: s + 3.5, yMm: +(h * 0.22).toFixed(1), wMm: Math.max(8, w - s - 5), hMm: +(h * 0.56).toFixed(1), fontFamily: 'Inter, sans-serif', fontSizePt: Math.max(6.5, Math.round(h * 0.24)), bold: true, italic: false, align: 'left', inverted: false, rotation: 0, locked: false }
+          ];
+        }
+      },
+      {
+        id: 'shipping-box', title: 'Envio / Pacote', desc: 'Moldura com pedido e destinatário.',
+        build: (w, h) => [
+          { id: uid(), type: 'rect', name: 'Moldura', filled: false, strokeMm: 0.35, radiusMm: 0.8, xMm: 1.5, yMm: 1.5, wMm: w - 3, hMm: h - 3, rotation: 0, locked: false },
+          { id: uid(), type: 'text', name: 'Pedido', text: 'PEDIDO #1048', xMm: 3, yMm: 2.5, wMm: w - 6, hMm: +(h * 0.24).toFixed(1), fontFamily: 'Inter, sans-serif', fontSizePt: Math.max(7, Math.round(h * 0.28)), bold: true, italic: false, align: 'center', inverted: true, rotation: 0, locked: false },
+          { id: uid(), type: 'text', name: 'Dest', text: 'DEST: MARIA SILVA\nSÃO PAULO - SP', xMm: 3, yMm: +(h * 0.35).toFixed(1), wMm: w - 6, hMm: +(h * 0.55).toFixed(1), fontFamily: 'Inter, sans-serif', fontSizePt: Math.max(6.5, Math.round(h * 0.22)), bold: true, italic: false, align: 'left', inverted: false, rotation: 0, locked: false }
+        ]
+      }
+    ];
+
+    async function exportToPng(dpi = 203) {
+      const sf = dpi / 25.4;
+      const cw = Math.round(state.widthMm * sf);
+      const ch = Math.round(state.heightMm * sf);
+      const container = document.createElement('div');
+      container.style.cssText = `width:${cw}px;height:${ch}px;position:relative;background:#fff;overflow:hidden;`;
+      state.elements.forEach(el => {
+        const item = document.createElement('div');
+        item.style.cssText = `position:absolute;left:${el.xMm * sf}px;top:${el.yMm * sf}px;width:${el.wMm * sf}px;height:${el.hMm * sf}px;transform:rotate(${el.rotation || 0}deg);`;
+        item.appendChild(buildElementContentNode(el, sf));
+        container.appendChild(item);
+      });
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml">${new XMLSerializer().serializeToString(container)}</div></foreignObject></svg>`;
+      const img = new Image();
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+        const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch); ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+        const a = document.createElement('a');
+        a.download = `etiqueta-${state.widthMm}x${state.heightMm}mm-${dpi}dpi.png`;
+        a.href = c.toDataURL('image/png'); a.click();
+        showToast(`PNG ${dpi} DPI exportado!`, 'success');
+      };
+      img.src = url;
+    }
+
+    function executeThermalPrint() {
+      const copies = Math.max(1, Math.min(100, parseInt(document.getElementById('input-print-copies').value, 10) || 1));
+      dom.printAreaContainer.innerHTML = '';
+      const cssPxPerMm = 96 / 25.4;
+      for (let i = 0; i < copies; i++) {
+        const page = document.createElement('div');
+        page.className = 'print-page-label';
+        page.style.width = `${state.widthMm}mm`;
+        page.style.height = `${state.heightMm}mm`;
+        state.elements.forEach(el => {
+          const item = document.createElement('div');
+          item.style.cssText = `position:absolute;left:${el.xMm}mm;top:${el.yMm}mm;width:${el.wMm}mm;height:${el.hMm}mm;transform:rotate(${el.rotation || 0}deg);`;
+          item.appendChild(buildElementContentNode(el, cssPxPerMm));
+          page.appendChild(item);
+        });
+        dom.printAreaContainer.appendChild(page);
+      }
+      document.getElementById('modal-print').classList.add('hidden');
+      setTimeout(() => window.print(), 120);
+    }
+
+    const STORAGE_KEY = 'smp_d01_saved_labels_v1';
+    function getSavedProjects() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; } }
+    function renderSavedProjectsList() {
+      const list = document.getElementById('saved-projects-list');
+      const items = getSavedProjects();
+      if (!items.length) { list.innerHTML = `<p class="text-[11px] text-zinc-400 text-center py-4">Nenhum projeto salvo.</p>`; return; }
+      list.innerHTML = items.map(p => `
+        <div class="flex items-center justify-between p-2 rounded-lg border border-zinc-200 bg-zinc-50">
+          <div class="min-w-0">
+            <p class="text-xs font-medium text-zinc-800 truncate">${p.name}</p>
+            <p class="text-[10px] text-zinc-500">${p.widthMm}×${p.heightMm}mm · ${p.colsPerRow || 1}/linha</p>
+          </div>
+          <div class="flex gap-1 shrink-0">
+            <button data-load-proj="${p.id}" class="px-2 py-1 rounded bg-zinc-900 text-white text-[10px] font-medium">Abrir</button>
+            <button data-del-proj="${p.id}" class="px-2 py-1 rounded bg-rose-50 text-rose-600 text-[10px]">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function initEvents() {
+      dom.presetSelect.addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (val === 'custom') { syncDimensionInputs(); renderAll(); return; }
+        if (val === '109x33_3col') {
+          state.widthMm = 109; state.heightMm = 33;
+          state.colsPerRow = 3; state.colMarginXMm = 2; state.colGapMm = 3; state.colLabelHMm = 22;
+          state.zoom = 1.0;
+          syncDimensionInputs(); pushHistory(); renderAll();
+          showToast('109×33mm · 3 etiquetas de 33×22mm');
+          return;
+        }
+        const [w, h] = val.split('x').map(Number);
+        state.widthMm = w; state.heightMm = h;
+        state.colsPerRow = 1; state.colLabelHMm = null;
+        state.zoom = w > 70 ? 1.0 : 1.5;
+        syncDimensionInputs(); pushHistory(); renderAll();
+      });
+
+      dom.selectCols.addEventListener('change', (e) => {
+        state.colsPerRow = Math.max(1, parseInt(e.target.value, 10) || 1);
+        state.colLabelHMm = null;
+        if (state.colsPerRow > 1 && state.widthMm < 80) {
+          state.zoom = 1.1;
+        }
+        syncDimensionInputs(); pushHistory(); renderAll();
+        showToast(`${state.colsPerRow} ${state.colsPerRow === 1 ? 'etiqueta' : 'etiquetas'} por linha`);
+      });
+
+      dom.inputColGap.addEventListener('change', (e) => {
+        state.colGapMm = Math.max(0, parseFloat(e.target.value) || 0);
+        syncDimensionInputs(); pushHistory(); renderAll();
+      });
+
+      dom.inputColMarginX.addEventListener('change', (e) => {
+        state.colMarginXMm = Math.max(0, parseFloat(e.target.value) || 0);
+        syncDimensionInputs(); pushHistory(); renderAll();
+      });
+
+      dom.inputW.addEventListener('change', (e) => {
+        state.widthMm = Math.max(8, Math.min(200, parseFloat(e.target.value) || 40));
+        syncDimensionInputs(); pushHistory(); renderAll();
+      });
+
+      dom.inputH.addEventListener('change', (e) => {
+        state.heightMm = Math.max(8, Math.min(200, parseFloat(e.target.value) || 30));
+        state.colLabelHMm = null;
+        syncDimensionInputs(); pushHistory(); renderAll();
+      });
+
+      document.getElementById('btn-swap-orientation').addEventListener('click', () => {
+        const tmp = state.widthMm; state.widthMm = state.heightMm; state.heightMm = tmp;
+        state.colLabelHMm = null;
+        syncDimensionInputs(); pushHistory(); renderAll();
+      });
+
+      document.getElementById('btn-replicate-cols').addEventListener('click', replicateFirstColumn);
+      dom.inputMargin.addEventListener('change', e => { state.marginMm = Math.max(0, Math.min(15, parseFloat(e.target.value) || 0)); updateCanvasGeometry(); pushHistory(); });
+      dom.toggleGrid.addEventListener('change', e => { state.showGrid = e.target.checked; updateCanvasGeometry(); });
+      dom.toggleSnap.addEventListener('change', e => { state.snapEnabled = e.target.checked; });
+
+      document.getElementById('btn-zoom-in').addEventListener('click', () => { state.zoom = Math.min(3.0, +(state.zoom + 0.25).toFixed(2)); renderAll(); });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => { state.zoom = Math.max(0.5, +(state.zoom - 0.25).toFixed(2)); renderAll(); });
+      document.getElementById('btn-zoom-reset').addEventListener('click', () => { state.zoom = state.widthMm > 70 ? 1.0 : 1.5; renderAll(); });
+
+      document.getElementById('btn-undo').addEventListener('click', undo);
+      document.getElementById('btn-redo').addEventListener('click', redo);
+      document.querySelectorAll('[data-add]').forEach(btn => btn.addEventListener('click', () => addElement(btn.dataset.add)));
+
+      const imgInput = document.getElementById('input-image-file');
+      document.getElementById('btn-upload-image').addEventListener('click', () => imgInput.click());
+      imgInput.addEventListener('change', (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          const res = await processImageToMonochrome(ev.target.result, 140);
+          const geo = getColumnGeometry();
+          const baseH = +(geo.labelH * 0.5).toFixed(1);
+          addElement('image', { originalSrc: ev.target.result, processedSrc: res.processedSrc, threshold: 140, wMm: Math.min(geo.labelW * 0.8, +(baseH * res.aspectRatio).toFixed(1)), hMm: baseH });
+          showToast('Imagem convertida para P&B!', 'success');
+        };
+        reader.readAsDataURL(file); imgInput.value = '';
+      });
+
+      const iconsGrid = document.getElementById('icons-grid');
+      iconsGrid.innerHTML = THERMAL_ICONS.map(ic => `
+        <button data-icon-id="${ic.id}" title="${ic.name}" class="p-2 rounded-lg border border-zinc-200/80 hover:border-zinc-400 hover:bg-zinc-50 flex items-center justify-center transition">
+          <div class="w-4 h-4">${ic.svg}</div>
+        </button>
+      `).join('');
+      iconsGrid.addEventListener('click', e => {
+        const btn = e.target.closest('[data-icon-id]'); if (!btn) return;
+        const ic = THERMAL_ICONS.find(i => i.id === btn.dataset.iconId);
+        if (ic) addElement('icon', { iconName: ic.name, svg: ic.svg });
+      });
+
+      document.getElementById('btn-clear-canvas').addEventListener('click', () => {
+        if (!state.elements.length) return;
+        state.elements = []; state.selectedId = null; pushHistory(); renderAll(); showToast('Etiqueta limpa');
+      });
+
+      document.querySelectorAll('.align-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const el = state.elements.find(i => i.id === state.selectedId); if (!el || el.locked) return;
+          const m = btn.dataset.align;
+          if (m === 'left') el.xMm = state.marginMm;
+          if (m === 'center-h') el.xMm = +((state.widthMm - el.wMm) / 2).toFixed(1);
+          if (m === 'right') el.xMm = +(state.widthMm - el.wMm - state.marginMm).toFixed(1);
+          if (m === 'top') el.yMm = state.marginMm;
+          if (m === 'center-v') el.yMm = +((state.heightMm - el.hMm) / 2).toFixed(1);
+          if (m === 'bottom') el.yMm = +(state.heightMm - el.hMm - state.marginMm).toFixed(1);
+          pushHistory(); renderAll();
+        });
+      });
+
+      document.getElementById('btn-duplicate-el').addEventListener('click', duplicateSelected);
+      document.getElementById('btn-delete-el').addEventListener('click', deleteSelected);
+
+      dom.layersList.addEventListener('click', e => {
+        const ab = e.target.closest('[data-layer-action]');
+        if (ab) {
+          e.stopPropagation();
+          const idx = state.elements.findIndex(i => i.id === ab.dataset.id); if (idx === -1) return;
+          if (ab.dataset.layerAction === 'up' && idx < state.elements.length - 1) [state.elements[idx], state.elements[idx + 1]] = [state.elements[idx + 1], state.elements[idx]];
+          else if (ab.dataset.layerAction === 'down' && idx > 0) [state.elements[idx], state.elements[idx - 1]] = [state.elements[idx - 1], state.elements[idx]];
+          else if (ab.dataset.layerAction === 'lock') state.elements[idx].locked = !state.elements[idx].locked;
+          pushHistory(); renderAll(); return;
+        }
+        const item = e.target.closest('[data-layer-id]');
+        if (item) { state.selectedId = item.dataset.layerId; renderElements(); renderPropertiesPanel(); renderLayers(); }
+      });
+
+      document.querySelectorAll('[data-close-modal]').forEach(btn => btn.addEventListener('click', () => document.getElementById(btn.dataset.closeModal).classList.add('hidden')));
+
+      document.getElementById('btn-open-templates').addEventListener('click', () => {
+        document.getElementById('templates-grid').innerHTML = TEMPLATES.map(t => `
+          <div class="p-4 rounded-xl border border-zinc-200 hover:border-zinc-400 transition flex flex-col justify-between gap-3">
+            <div>
+              <h3 class="text-xs font-semibold text-zinc-900">${t.title}</h3>
+              <p class="text-[11px] text-zinc-500 mt-1">${t.desc}</p>
+            </div>
+            <button data-apply-tpl="${t.id}" class="w-full py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-[11px] font-medium transition">Aplicar</button>
+          </div>
+        `).join('');
+        document.getElementById('modal-templates').classList.remove('hidden');
+      });
+
+      document.getElementById('templates-grid').addEventListener('click', e => {
+        const btn = e.target.closest('[data-apply-tpl]'); if (!btn) return;
+        const tpl = TEMPLATES.find(t => t.id === btn.dataset.applyTpl); if (!tpl) return;
+        const geo = getColumnGeometry();
+        state.elements = tpl.build(geo.labelW, geo.labelH).map(el => ({ ...el, xMm: +(el.xMm + geo.marginX).toFixed(1), yMm: +(el.yMm + geo.marginY).toFixed(1) }));
+        state.selectedId = state.elements[0]?.id || null;
+        pushHistory(); renderAll();
+        document.getElementById('modal-templates').classList.add('hidden');
+        showToast('Modelo aplicado!', 'success');
+      });
+
+      document.getElementById('btn-open-projects').addEventListener('click', () => { renderSavedProjectsList(); document.getElementById('modal-projects').classList.remove('hidden'); });
+      document.getElementById('btn-save-local').addEventListener('click', () => {
+        const inp = document.getElementById('input-project-name');
+        const items = getSavedProjects();
+        items.unshift({ id: uid(), name: inp.value.trim() || `Etiqueta ${state.widthMm}x${state.heightMm}`, widthMm: state.widthMm, heightMm: state.heightMm, marginMm: state.marginMm, colsPerRow: state.colsPerRow, colGapMm: state.colGapMm, colMarginXMm: state.colMarginXMm, colLabelHMm: state.colLabelHMm, elements: state.elements });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); inp.value = ''; renderSavedProjectsList(); showToast('Projeto salvo!', 'success');
+      });
+
+      document.getElementById('saved-projects-list').addEventListener('click', e => {
+        const lb = e.target.closest('[data-load-proj]'), db = e.target.closest('[data-del-proj]');
+        if (lb) {
+          const p = getSavedProjects().find(x => x.id === lb.dataset.loadProj); if (!p) return;
+          Object.assign(state, { widthMm: p.widthMm, heightMm: p.heightMm, marginMm: p.marginMm ?? 1.5, colsPerRow: p.colsPerRow || 1, colGapMm: p.colGapMm ?? 3, colMarginXMm: p.colMarginXMm ?? 2, colLabelHMm: p.colLabelHMm ?? null, elements: p.elements, selectedId: null });
+          syncDimensionInputs(); pushHistory(); renderAll(); document.getElementById('modal-projects').classList.add('hidden'); showToast('Carregado!', 'success');
+        } else if (db) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(getSavedProjects().filter(x => x.id !== db.dataset.delProj))); renderSavedProjectsList();
+        }
+      });
+
+      document.getElementById('btn-export-png-203').addEventListener('click', () => exportToPng(203));
+      document.getElementById('btn-export-png-300').addEventListener('click', () => exportToPng(300));
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'SMP-D01 Studio', widthMm: state.widthMm, heightMm: state.heightMm, marginMm: state.marginMm, colsPerRow: state.colsPerRow, colGapMm: state.colGapMm, colMarginXMm: state.colMarginXMm, colLabelHMm: state.colLabelHMm, elements: state.elements }, null, 2)], { type: 'application/json' }));
+        a.download = `etiqueta-${state.widthMm}x${state.heightMm}mm.json`; a.click();
+      });
+
+      const jsonInput = document.getElementById('input-json-file');
+      document.getElementById('btn-import-json').addEventListener('click', () => jsonInput.click());
+      jsonInput.addEventListener('change', e => {
+        const file = e.target.files[0]; if (!file) return;
+        const r = new FileReader();
+        r.onload = ev => {
+          try {
+            const p = JSON.parse(ev.target.result);
+            if (!p.widthMm || !Array.isArray(p.elements)) throw new Error();
+            Object.assign(state, { widthMm: p.widthMm, heightMm: p.heightMm, marginMm: p.marginMm ?? 1.5, colsPerRow: p.colsPerRow || 1, colGapMm: p.colGapMm ?? 3, colMarginXMm: p.colMarginXMm ?? 2, colLabelHMm: p.colLabelHMm ?? null, elements: p.elements, selectedId: null });
+            syncDimensionInputs(); pushHistory(); renderAll(); document.getElementById('modal-projects').classList.add('hidden'); showToast('JSON importado!', 'success');
+          } catch { showToast('JSON inválido.', 'warn'); }
+        };
+        r.readAsText(file); jsonInput.value = '';
+      });
+
+      document.getElementById('btn-open-print').addEventListener('click', () => {
+        document.getElementById('print-summary-size').textContent = state.colsPerRow > 1 ? `${state.widthMm} × ${state.heightMm} mm (${state.colsPerRow}/linha)` : `${state.widthMm} × ${state.heightMm} mm`;
+        document.getElementById('print-tip-size').textContent = `${state.widthMm}×${state.heightMm}mm`;
+        document.getElementById('modal-print').classList.remove('hidden');
+      });
+      document.getElementById('btn-confirm-print').addEventListener('click', executeThermalPrint);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initEvents();
+      syncDimensionInputs();
+      state.elements = TEMPLATES[0].build(state.widthMm, state.heightMm);
+      state.selectedId = state.elements[0].id;
+      pushHistory();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
